@@ -11,7 +11,7 @@ using namespace std;
 //SPEED
 float speed = 0.2f;
 float maxSpeed = 120.0f;
-float enemySpeed = 40.0f;
+float enemySpeed = 20.0f;
 float friction = 5.0f;
 float boosterSpeed = 120.0f;
 
@@ -55,7 +55,16 @@ bool checkpoint1Reached = false;
 bool checkpoint2Reached = false;
 bool checkpoint3Reached = false;
 bool checkpoint4Reached = false;
-bool checkpoint5Reached = false;
+//bool checkpoint5Reached = false;
+
+bool checkpoint0EnemyReached = false;
+bool checkpoint1EnemyReached = false;
+bool checkpoint2EnemyReached = false;
+bool checkpoint3EnemyReached = false;
+bool checkpoint4EnemyReached = false;
+bool checkpoint5EnemyReached = false;
+
+int enemyStage = 0;
 
 float checkRadius = 5.0f;
 float objectsRadius = 5.0f;
@@ -67,6 +76,7 @@ float flareTimer = 2.0f;
 float pauseBoost = 6.0f;
 float crossTimer = 2.0;
 float goTimer = 1.0f; //give some tme after Go message to display state 0
+float chargingTimer=0.0f;
 
 //BOOSTER
 int sideBooster = 10;
@@ -75,7 +85,11 @@ bool booster2Collected = false;
 bool pressForBoost = false;
 
 int laps = 0; //keep track of laps
+int enemyLaps = 0; //keep track of laps
 
+bool reachedDummy1 = false;
+bool reachedDummy2 = false;
+bool reachedDummy3 = false;
 bool reachedDummy4 = false;
 
 //**FUNCTIONS**//
@@ -176,6 +190,8 @@ void main()
 	enum gameStates { demo, countDown, paused, gameOver, stage0Complete, stage1Complete, stage2Complete, stage3Complete, stage4Complete,  raceComplete };
 	gameStates state = demo;
 
+	
+
 	ICamera* mycamera = myEngine->CreateCamera(kManual);
 	mycamera->SetPosition(0, 300, -750);
 	mycamera->RotateX(20);
@@ -185,14 +201,15 @@ void main()
 
 	//DUMMIES
 	IMesh* mDummy = myEngine->LoadMesh("dummy.x");
-	IModel* dummy1 = mDummy->CreateModel(470, 0, 250 );
-	IModel* dummy2 = mDummy->CreateModel(-500, 0, 236);
-	IModel* dummy3 = mDummy->CreateModel(-470, 0, -220);
-	IModel* dummy4 = mDummy->CreateModel(500, 0, -206);
+	IModel* dummy1 = mDummy->CreateModel(475, 0, 260);
+	IModel* dummy2 = mDummy->CreateModel(-510, 0, 225);
+	IModel* dummy3 = mDummy->CreateModel(-475, 0, -260);
+	IModel* dummy4 = mDummy->CreateModel(510, 0, -225);
+	IModel* dummy5 = mDummy->CreateModel(475, 0, 0);
 
-	IMesh* msphere = myEngine->LoadMesh("sphere.x");
-	IModel* sphere = msphere->CreateModel(470, 0, 250);
+	
 
+	
 	//SKY
 	IMesh* mSkyBox = myEngine->LoadMesh("Skybox 07.x");
 	IModel* skyBox = mSkyBox->CreateModel(0, -960, 0);
@@ -319,6 +336,9 @@ void main()
 	ISprite* banner = myEngine->CreateSprite("backdrop.jpg", 0, 650);
 
 	IMesh* mCross = myEngine->LoadMesh("Cross.x");
+	IModel* cross = mCross->CreateModel(5, 100, -225);
+	cross->RotateLocalY(90);
+    cross->Scale(0.5);
 
 	//**MESSAGES**//
 	IFont* demoMessage = myEngine->LoadFont("Arial", 50);
@@ -328,6 +348,8 @@ void main()
 	IFont* speedDisplayed = myEngine->LoadFont("Arial", 30);
 	IFont* healthPointsDisplay = myEngine->LoadFont("Arial", 30);
 	IFont* lapsDisplay = myEngine->LoadFont("Arial", 30);
+	IFont* boostActiveDisplay = myEngine->LoadFont("Arial", 20);
+	IFont* position = myEngine->LoadFont("Arial", 20);
 
 	// The main game loop, repeat until engine is stopped
 	while (myEngine->IsRunning())
@@ -347,7 +369,7 @@ void main()
 		if (state == demo)
 		{
 			string startingMessage = " Press space to Start!";
-			demoMessage->Draw(startingMessage, 640, 320, kBlue, kCentre, kVCentre);
+			demoMessage->Draw(startingMessage, 640, 250, kRed, kCentre, kVCentre);
 
 			//for the banner
 			string stageDemo = "Stage:Demo";
@@ -401,7 +423,7 @@ void main()
 		
 			string health;
 			health = to_string(healthPoints);
-			healthPointsDisplay->Draw("Health Points:" + health, 475, 100, kRed, kLeft, kTop);
+			healthPointsDisplay->Draw("Health Points:" + health, 100, 100, kRed, kLeft, kTop);
 		
 			goTimer -= dT;
 			if (goTimer <= 0.0f)
@@ -510,9 +532,8 @@ void main()
 			if (isMovingUp)
 			{
 				hoverCar->MoveLocalY(0.5 * dT);
-				if (hoverCar->GetLocalY() > 5.0f)
+				if (hoverCar->GetLocalY() > 3.0f)
 				{
-					//hoverCar->SetLocalY(5.0f);
 					isMovingUp = false;
 					isMovingDown = true;
 
@@ -524,7 +545,6 @@ void main()
 				hoverCar->MoveLocalY(-0.5 * dT);
 				if (hoverCar->GetLocalY() < 0.5f)
 				{
-					//hoverCar->SetLocalY(-0.5f);  //set Y
 					isMovingUp = true;
 					isMovingDown = false;
 
@@ -555,36 +575,73 @@ void main()
 				}
 			}
 			
-			if (!pressForBoost) {
+			if (!pressForBoost && chargingTimer<=0.0f) {
 				if (myEngine->KeyHeld(Key_Space) && myEngine->KeyHeld(Key_W))//boost
 				{
 					speed += 0.5f;
-					boostTimer += dT;
 					if (speed >= maxSpeed)
 					{
 						speed = maxSpeed;
 						pressForBoost = true;
+						boostTimer = 0.0f;
 
+					}
+					hoverCar->MoveLocalY(0.5f);
+
+					if (hoverCar->GetLocalY() >= 4.0f)
+					{
+						hoverCar->SetLocalY(4.0f);
 					}
 				}
 			}
 
-
-		 //BOOST OVERHEATS-SPEED DECREASES
+				//BOOST OVERHEATS-SPEED DECREASES
 			if (pressForBoost)
-			{
+			{    
+				string secondsLeft = "2 seconds Left for Boost:";
+				string boostString ="Booster Activated!";
+
+				boostActiveDisplay->Draw(boostString, 500, 670, kRed, kCentre, kVCentre);
+
+				//int absoluteTimer = boostTimer;
+				
+				
+				
+
+				boostTimer += dT; //life of timer
+
+				if (boostTimer >= 2.0f)
+				{
+				
+					boostActiveDisplay->Draw(secondsLeft, 500, 690, kRed, kCentre, kVCentre);
+				}
+
+
 				if (boostTimer >= 4.0f)
 				{
-					speed -= friction * dT;
+					hoverCar->MoveLocalY(-0.1f);
+					if (hoverCar->GetLocalY() <= 0.5f)
+					{
+						hoverCar->SetLocalY(0.5f);
+					}
 					pressForBoost = false;
+					chargingTimer = +dT;
 				}
 			}
-
-			//DISPLAY 2 SECONDS LEFT FOR BOOST
-		   /* if (boostTimer >= 2.0f)
+		
+			if (!pressForBoost)
 			{
-				Draw()
-			}*/
+				speed -= friction*dT;
+			}
+
+
+			if (chargingTimer >= 6.0f) 
+			 {
+				
+				chargingTimer = 0.0;
+			 }
+
+			
 
 			//BOOST PACKAGES
 			if (!boosterCollected && sphereToBox(hoverCar, boost, hoverRadius, sideBooster))
@@ -665,40 +722,130 @@ void main()
 				enemy->MoveLocalY(-0.5 * dT);
 				if (enemy->GetLocalY() < 0.5f)
 				{
-					isEnemyMovingUp = true;
+					//isEnemyMovingUp = true;
 					isEnemyMovingDown = false;
 				}
 			}
 
 			enemy->MoveLocalZ(enemySpeed* dT);
 			//move to the left
-			if (enemy->GetLocalZ() >= 220 && enemy->GetLocalX() > 470)
-			{
-				enemy->LookAt(dummy2);
+
+			if (!reachedDummy2){
+				if (enemy->GetLocalX() >= 475 && enemy->GetLocalZ() >= 225)
+				{
+					enemy->LookAt(dummy2);
+					reachedDummy2 = true;
+				}
 
 			}
 
 			//move towards the back
-			if (enemy->GetLocalZ() > -250 && enemy->GetLocalX() < -470)
+			if (!reachedDummy3)
 			{
-				enemy->LookAt(dummy3);
-
+				if (enemy->GetLocalX() <= -475 && enemy->GetLocalZ() >= 225)
+				{
+					enemy->LookAt(dummy3);
+					reachedDummy3 = true;
+				}
 			}
+
+
 			//move to the right
 
-			if (enemy->GetLocalZ() < -215 && enemy->GetLocalX() < -470)
+			if (!reachedDummy4)
 			{
-				enemy->LookAt(dummy4);
-				reachedDummy4 = true;
+				if (enemy->GetLocalX() <= -475 && enemy->GetLocalZ() <= -225)
+				{
+					enemy->LookAt(dummy4);
+					reachedDummy4 = true;
+				}
 			}
 
 			//move forward
-			if (enemy->GetLocalZ() >-200 && enemy->GetLocalX() > 300 && reachedDummy4)
+			if (!reachedDummy1)
 			{
-				enemy->LookAt(dummy1);
+				if (enemy->GetLocalX() >= 475 && enemy->GetLocalZ() <= -225)
+				{
+					enemy->LookAt(dummy1);
+					reachedDummy1 = true;
 
+				}
 			}
 
+			if (sphereToSphere, hoverCar, dummy5, checkRadius, objectsRadius)
+			{
+				{
+					reachedDummy1 = false;
+					reachedDummy2 = false;
+					reachedDummy3 = false;
+					reachedDummy4 = false;
+				}
+			}
+
+
+			//enemy laps
+			if (enemyStage == 0) {
+				if (sphereToSphere(enemy, checkpoint1, hoverRadius, objectsRadius))
+				{
+					checkpoint1EnemyReached = true;
+					enemyStage=1;
+				}
+			}
+
+			if (enemyStage == 1)
+			{
+				if (checkpoint1EnemyReached)
+				{
+					if (sphereToSphere(enemy, checkpoint2, hoverRadius, objectsRadius))
+					{
+						checkpoint2EnemyReached = true;
+						enemyStage=2;
+					}
+				}
+			}
+
+			if (enemyStage == 2)
+			{
+				if (checkpoint2EnemyReached)
+				{
+					if (sphereToSphere(enemy, checkpoint3, hoverRadius, objectsRadius))
+					{
+						checkpoint3EnemyReached = true;
+						enemyStage=3;
+					}
+				}
+			}
+			
+			if (enemyStage == 3)
+			{
+				if (checkpoint3EnemyReached)
+				{
+					if (sphereToSphere(enemy, checkpoint4, hoverRadius, objectsRadius))
+					{
+						checkpoint4EnemyReached = true;
+						enemyStage=4;
+					}
+				}
+			}
+
+			if (enemyStage == 4)
+			{
+				if (checkpoint4EnemyReached)
+				{
+					if (sphereToSphere(enemy, checkpoint5, hoverRadius, objectsRadius))
+					{
+						checkpoint5EnemyReached = true;
+						enemyLaps++;
+
+						checkpoint1EnemyReached = false;
+						checkpoint1EnemyReached = false;
+						checkpoint1EnemyReached = false;
+						checkpoint1EnemyReached = false;
+						checkpoint1EnemyReached = false;
+						enemyStage=0;
+					}
+				}
+			}
 
 			/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 						//***************************************
@@ -861,7 +1008,22 @@ void main()
 			//DISPLAY LAPS
 			string lapsCompleted;
 			lapsCompleted = to_string(laps);
-			lapsDisplay->Draw("Lap:" + lapsCompleted + "/3", 475, 200, kRed, kLeft, kTop);
+
+			string enemyLapsCompleted;
+			enemyLapsCompleted = to_string(enemyLaps);
+
+			
+
+			if (laps > enemyLaps)
+			{
+				lapsDisplay->Draw("Lap:" + lapsCompleted + "/3", 900, 150, kRed, kRight, kTop);
+				lapsDisplay->Draw("Enemy Lap:" + enemyLapsCompleted + "/3", 900, 200, kWhite, kRight, kTop);
+			}
+			else 
+			{
+				lapsDisplay->Draw("Lap:" + lapsCompleted + "/3", 900, 200, kRed, kLeft, kTop);
+				lapsDisplay->Draw("Enemy Lap:" + enemyLapsCompleted + "/3", 900, 150, kWhite, kLeft, kTop);
+			}
 
 
 			//pause game
@@ -870,6 +1032,7 @@ void main()
 				state = paused;
 			}
 
+			
 
 
 			//*********************************************************
@@ -938,17 +1101,10 @@ void main()
 
 			if (state == stage4Complete && sphereToSphere(hoverCar, checkpoint5, hoverRadius,checkRadius))
 			{
-				/*if (!checkpoint5Reached)
-				{*/
-				//checkpoint5Reached = true;
 
 					laps++;
-					IModel* cross = mCross->CreateModel(5, 5, -225);
-					cross->RotateLocalY(90);
-					cross->Scale(0.5);
-					crossTimer++;
+					cross->SetPosition(5, 5, -225);
 
-					
 
 					//RESET CHECKPOINTS
 					checkpoint0Reached = false;
@@ -959,18 +1115,7 @@ void main()
 
 					state = stage0Complete; //reset
 
-					if (crossTimer <= 0.0f)
-					{
-						cross->SetPosition(1000, 1000, 1000);
-					}
-
-					//state = raceComplete;
-					//checkpoint1Reached = true;
-				/*}
-				else
-				{
-					checkpoint5Reached = false;
-				}*/
+				
 					if (laps == 3)
 					{
 						state = raceComplete;
@@ -978,6 +1123,14 @@ void main()
 
 				
 			}
+
+			if (hoverCar->GetX() > 15 && hoverCar->GetZ() < -220)
+			{
+				cross->SetPosition(5, 100, -225);
+			}
+			
+
+
 			//*********************************************************
 			//					PAUSED STATE
 			//*********************************************************
